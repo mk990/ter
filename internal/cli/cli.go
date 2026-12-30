@@ -31,7 +31,7 @@ func run() error {
 
 	setup := flag.Bool("setup", false, "download both language directions once, then exit")
 	modelDir := flag.String("models", os.Getenv("TER_MODELS"), "local directory containing model files")
-	raw := flag.Bool("raw", false, "keep Persian in logical order for RTL-aware terminals")
+	raw := flag.Bool("raw", true, "keep Persian copyable in Unicode order (use -raw=false for terminals without RTL support)")
 	to := flag.String("to", "", "force destination (en or fa)")
 	flag.Usage = func() {
 		fmt.Fprintln(os.Stderr, "Usage: ter [options] [text...]\nReads stdin line by line when text is omitted. Automatically translates English ↔ Persian.\nTranslation is offline. Run ter -setup once or supply local files.")

@@ -50,7 +50,11 @@ ter -audio recording.wav -from en -to fa
 ```
 
 Text input detects the language. With no arguments, ter translates stdin one
-line at a time. Use `-raw` in terminals that already render right-to-left text.
+line at a time. Persian output uses normal Unicode order so you can copy and
+paste it. If your terminal shows disconnected or reversed letters, try
+`ter -raw=false "Hello"`. This mode changes the characters and their order for
+display, so copied text may appear backwards. Pipes and files always receive
+normal Unicode text.
 
 Translation defaults to beam search with three candidates and repetition
 control. Use `-beam 1` for faster greedy decoding, or `-beam 2` through
