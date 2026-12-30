@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"context"
 	"flag"
 	"fmt"
 	"io"
@@ -18,13 +19,14 @@ import (
 )
 
 func run() error {
+	live := flag.Bool("live", false, "continuously transcribe microphone input until Ctrl+C or -seconds")
 	beam := flag.Int("beam", 3, "translation beam width (1–5, 1 for fast greedy decoding)")
 	session := flag.Bool("session", false, "keep models loaded and press Enter for each new microphone clip")
 	mic := flag.Bool("mic", false, "record and translate speech (auto-detect English or Persian)")
 	listen := flag.Bool("listen", false, "record and transcribe speech without translation")
-	seconds := flag.Int("seconds", 15, "maximum microphone recording length (1–15 seconds)")
+	seconds := flag.Int("seconds", 0, "recording limit in seconds (default 15, unlimited with -live)")
 	setupASR := flag.Bool("setup-asr", false, "download English and Persian TinyASR models")
-	audioFile := flag.String("audio", "", "transcribe a 16-bit PCM WAV file or - for stdin (up to 15 seconds)")
+	audioFile := flag.String("audio", "", "transcribe a 16-bit PCM WAV file or - for stdin")
 	from := flag.String("from", "", "spoken language for -audio, -mic or -listen (auto, en or fa)")
 
 	setup := flag.Bool("setup", false, "download both language directions once, then exit")
@@ -45,16 +47,32 @@ func run() error {
 	if *from != "" && models.SpeechFiles[*from] == "" {
 		return fmt.Errorf("-from must be auto, en or fa")
 	}
+	if *live && !*mic {
+		*listen = true
+	}
 	recording := *mic || *listen
+	timed := false
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "seconds" {
+			timed = true
+		}
+	})
+	if timed && (!recording || *seconds < 1 || *seconds > 86400) {
+		return fmt.Errorf("-seconds requires microphone input and a duration of 1–86400 seconds")
+	}
+	if !timed && !*live {
+		*seconds = 15
+	}
+	continuous := *live || *seconds > 15
+	if *session && continuous {
+		return fmt.Errorf("-session is for single clips; use -live alone for continuous recording")
+	}
 	if *session && !recording {
 		return fmt.Errorf("-session requires -mic or -listen")
 	}
 	if recording {
 		if *mic && *listen || *setup || *setupASR || *audioFile != "" || flag.NArg() != 0 || *listen && *to != "" {
 			return fmt.Errorf("use -mic [-from en|fa] [-to en|fa] or -listen [-from en|fa]")
-		}
-		if *seconds < 1 || *seconds > 15 {
-			return fmt.Errorf("-seconds must be between 1 and 15")
 		}
 	} else if *audioFile != "" {
 		if *setup || *setupASR || flag.NArg() != 0 {
@@ -145,6 +163,19 @@ func run() error {
 				}
 			}
 		}
+		output := speechOutput{session: &speech, translator: translator, from: *from, to: *to, translateMic: *mic, visual: visual, printLine: printLine}
+		if *audioFile != "" {
+			seg := audio.Segmenter{Emit: output.process}
+			if err := audio.StreamWAV(*audioFile, seg.Push); err != nil {
+				return err
+			}
+			return seg.Flush()
+		}
+		if continuous {
+			return liveStream(func(ctx context.Context, feed func([]float32) error) error {
+				return audio.StreamMic(ctx, *seconds, feed)
+			}, output.process)
+		}
 		prompts := bufio.NewScanner(os.Stdin)
 		for {
 			if *session {
@@ -156,12 +187,7 @@ func run() error {
 					return nil
 				}
 			}
-			var samples []float32
-			if recording {
-				samples, err = audio.Record(*seconds)
-			} else {
-				samples, err = audio.ReadWAV(*audioFile)
-			}
+			samples, err := audio.Record(*seconds)
 			if err != nil {
 				if *session && err == audio.ErrNoVoice {
 					fmt.Fprintln(os.Stderr, err)
@@ -169,21 +195,9 @@ func run() error {
 				}
 				return err
 			}
-			text, lang, err := speech.transcribe(samples, *from)
-			if err != nil {
+			if err := output.process(samples, false); err != nil {
 				return err
 			}
-			target := *to
-			if *mic && target == "" {
-				target = language.Opposite(lang)
-			}
-			if target != "" && target != lang && strings.TrimSpace(text) != "" {
-				text, err = translator.Translate(text, lang)
-				if err != nil {
-					return err
-				}
-			}
-			printLine(text)
 			if !*session {
 				return nil
 			}

@@ -33,6 +33,9 @@ func TestSessionCache(t *testing.T) {
 	if first != e.translation["en"] {
 		t.Fatal("lost cached direction")
 	}
+	if &first.w["in.token_emb"][0] != &e.translation["fa"].w["out.token_emb"][0] {
+		t.Fatal("copied English embedding matrix")
+	}
 	for key, w := range e.core {
 		if &w[0] != &e.translation["fa"].w[key][0] {
 			t.Fatal("copied core")

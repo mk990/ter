@@ -10,3 +10,6 @@ for os in darwin linux windows; do
     GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags="-s -w" -o "$name" ./cmd/ter
   done
 done
+cp README.md dist/
+license="$(go list -m -f '{{.Dir}}' github.com/ebitengine/purego)/LICENSE"
+cp -f "$license" dist/purego-LICENSE.txt

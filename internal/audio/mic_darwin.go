@@ -1,6 +1,7 @@
 package audio
 
 import (
+	"context"
 	"fmt"
 	"sync"
 	"time"
@@ -57,20 +58,20 @@ var queueOnce sync.Once
 var systemQueue audioQueue
 var queueError error
 
-func Record(seconds int) ([]float32, error) {
+func capture(ctx context.Context, emit func([]int16) error) error {
 	queueOnce.Do(func() { systemQueue, queueError = openQueue() })
 	q, e := systemQueue, queueError
 	if e != nil {
-		return nil, e
+		return e
 	}
-	return q.record(seconds)
+	return q.capture(ctx, emit)
 }
 
-func (q audioQueue) record(seconds int) ([]float32, error) {
+func (q audioQueue) capture(ctx context.Context, emit func([]int16) error) error {
 	const samples = 1600
-	// Queue all buffers up front. The callback runs on Core Audio's thread
+	// Reuse a one-second ring of buffers. The callback runs on Core Audio's thread
 	// and hands off pointers that remain valid until synchronous disposal.
-	count := seconds * 10
+	const count = 10
 	ready := make(chan *queueBuffer, count)
 	format := pcmFormat{rate: 16000, format: 0x6c70636d, flags: 12, packetBytes: 2, packetFrames: 1, frameBytes: 2, channels: 1, bits: 16}
 	var handle uintptr
@@ -78,7 +79,7 @@ func (q audioQueue) record(seconds int) ([]float32, error) {
 		return fmt.Errorf("macOS audio input failed (%d). Check your input device and microphone permission for this terminal", code)
 	}
 	if code := q.create(&format, inputCallback, 0, 0, 0, 0, &handle); code != 0 {
-		return nil, failure(code)
+		return failure(code)
 	}
 	inputQueues.Store(handle, ready)
 	defer inputQueues.Delete(handle)
@@ -86,35 +87,37 @@ func (q audioQueue) record(seconds int) ([]float32, error) {
 	for i := 0; i < count; i++ {
 		var b *queueBuffer
 		if code := q.allocate(handle, 2*samples, &b); code != 0 {
-			return nil, failure(code)
+			return failure(code)
 		}
 		if code := q.enqueue(handle, b, 0, 0); code != 0 {
-			return nil, failure(code)
+			return failure(code)
 		}
 	}
 	if code := q.start(handle, 0); code != 0 {
-		return nil, failure(code)
+		return failure(code)
 	}
-	announceRecording(seconds)
-	deadline := time.NewTimer(time.Duration(seconds+3) * time.Second)
-	defer deadline.Stop()
-	var vad endpoint
-	x := make([]int16, 0, seconds*16000)
-	for i := 0; i < count; i++ {
+	timeout := time.NewTicker(time.Second)
+	defer timeout.Stop()
+	last := time.Now()
+	for {
 		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-timeout.C:
+			if time.Since(last) > 3*time.Second {
+				return fmt.Errorf("microphone timed out. Check macOS microphone permissions")
+			}
 		case b := <-ready:
-			if b == nil || b.data == nil || b.size > b.capacity || b.size > samples*2 || b.size%2 != 0 {
-				return nil, fmt.Errorf("invalid microphone buffer")
+			last = time.Now()
+			if b == nil || b.data == nil || b.size == 0 || b.size > b.capacity || b.size > samples*2 || b.size%2 != 0 {
+				return fmt.Errorf("invalid microphone buffer")
 			}
-			for _, v := range unsafe.Slice(b.data, int(b.size/2)) {
-				x = append(x, v)
+			if err := emit(unsafe.Slice(b.data, int(b.size/2))); err != nil {
+				return err
 			}
-			if vad.feed(x) {
-				return vad.finish(x)
+			if code := q.enqueue(handle, b, 0, 0); code != 0 {
+				return failure(code)
 			}
-		case <-deadline.C:
-			return nil, fmt.Errorf("microphone timed out. Check macOS microphone permissions")
 		}
 	}
-	return vad.finish(x)
 }

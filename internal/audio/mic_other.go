@@ -3,9 +3,10 @@
 package audio
 
 import (
+	"context"
 	"fmt"
 )
 
-func Record(seconds int) ([]float32, error) {
-	return nil, fmt.Errorf("microphone capture requires macOS, Linux or Windows. Use -audio with a WAV file on this platform")
+func capture(ctx context.Context, emit func([]int16) error) error {
+	return fmt.Errorf("microphone capture requires macOS, Linux or Windows. Use -audio with a WAV file on this platform")
 }

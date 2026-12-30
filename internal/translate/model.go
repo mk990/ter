@@ -16,10 +16,10 @@ type model struct {
 }
 
 func openModel(dir, src, dst string) (*model, error) {
-	return loadDirection(dir, src, dst, nil)
+	return loadDirection(dir, src, dst, nil, nil)
 }
 
-func loadDirection(dir, src, dst string, shared weights) (*model, error) {
+func loadDirection(dir, src, dst string, shared weights, reverse *model) (*model, error) {
 	m := &model{w: weights{}}
 	for k, v := range shared {
 		m.w[k] = v
@@ -33,6 +33,23 @@ func loadDirection(dir, src, dst string, shared weights) (*model, error) {
 			prefix = "in."
 		} else if name == dst {
 			prefix = "out."
+		}
+		// Language packs are identical in either direction. Reuse their
+		// embeddings, projections and tokenizer tables when switching languages.
+		if reverse != nil && prefix != "" {
+			old := "out."
+			if name == src {
+				m.src = reverse.dst
+			} else {
+				m.dst = reverse.src
+				old = "in."
+			}
+			for key, data := range reverse.w {
+				if strings.HasPrefix(key, old) {
+					m.w[prefix+strings.TrimPrefix(key, old)] = data
+				}
+			}
+			continue
 		}
 		v, e := m.w.load(filepath.Join(dir, name+".ttpack"), prefix)
 		if e != nil {
@@ -64,14 +81,32 @@ func (w weights) embed(p string, id int) tensor.Vector {
 	return x
 }
 
+// Every head and layer uses the same positional rotations.
+var rotations = func() [512][32][2]float32 {
+	var table [512][32][2]float32
+	for i := 0; i < 32; i++ {
+		freq := math.Pow(10000, -float64(i)/32)
+		for pos := range table {
+			s, c := math.Sincos(float64(pos) * freq)
+			table[pos][i] = [2]float32{float32(s), float32(c)}
+		}
+	}
+	return table
+}()
+
 func (w weights) project(p string, x tensor.Vector, pos int) tensor.Vector {
 	y := w.mul(p+"_proj", x)
+	gain := w[p+"_norm"]
 	for k := 0; k < len(y); k += 64 {
 		h := y[k : k+64]
-		copy(h, norm(h, w[p+"_norm"]))
+		scale := float32(1 / math.Sqrt(float64(tensor.Dot(h, h))/64+1e-6))
+		for i := range h {
+			h[i] *= scale
+			h[i] *= gain[i]
+		}
 		if pos > 0 {
 			for i := 0; i < 32; i++ {
-				s, c := math.Sincos(float64(pos) * math.Pow(10000, -float64(i)/32))
+				s, c := rotations[pos][i][0], rotations[pos][i][1]
 				// TinyTranslate stores the two RoPE components in separate halves of each head.
 				a, b := i, i+32
 				h[a], h[b] = h[a]*float32(c)-h[b]*float32(s), h[a]*float32(s)+h[b]*float32(c)
@@ -152,11 +187,13 @@ func (w weights) encode(ids []int) [][]tensor.Vector {
 		a := w.layer("enc", i, i-4)
 		p := a.p + "self_attn."
 		var c cache
+		normalized := make(tensor.Frames, len(x))
 		for j, v := range x {
-			c.push(w, p, norm(v, a.n[0]), j)
+			normalized[j] = norm(v, a.n[0])
+			c.push(w, p, normalized[j], j)
 		}
 		for j, v := range x {
-			tensor.Add(v, c.attend(w, p, norm(v, a.n[0]), j), 1)
+			tensor.Add(v, c.attend(w, p, normalized[j], j), 1)
 			a.ff(v, 1)
 		}
 		switch i + 1 {

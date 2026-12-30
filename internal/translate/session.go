@@ -28,7 +28,7 @@ func (e *Session) Translate(line, src string) (string, error) {
 		e.core = w
 	}
 	if e.translation[src] == nil {
-		m, err := loadDirection(e.dir, src, language.Opposite(src), e.core)
+		m, err := loadDirection(e.dir, src, language.Opposite(src), e.core, e.translation[language.Opposite(src)])
 		if err != nil {
 			return "", fmt.Errorf("%w (run ter -setup)", err)
 		}

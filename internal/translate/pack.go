@@ -4,8 +4,8 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
-	"os"
 	"strings"
+	"ter/internal/models"
 	"unicode/utf8"
 
 	"ter/internal/tensor"
@@ -76,7 +76,7 @@ func unpack(t byte, n int, b []byte) tensor.Vector {
 }
 
 func (w weights) load(path, prefix string) (voc vocabulary, err error) {
-	b, err := os.ReadFile(path)
+	b, err := models.Read(path)
 	if err != nil {
 		return voc, err
 	}

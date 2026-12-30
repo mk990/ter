@@ -40,7 +40,7 @@ func TestCoreAudio(t *testing.T) {
 		},
 		dispose: func(_ uintptr, _ bool) int32 { disposed = true; return 0 },
 	}
-	x, e := q.record(1)
+	x, e := recordClip(1, q.capture)
 	if e != nil || len(x) != 16000 || x[0] != -.5 || !disposed {
 		t.Fatal(len(x), e, disposed)
 	}

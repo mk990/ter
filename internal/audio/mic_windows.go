@@ -1,6 +1,7 @@
 package audio
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"runtime"
@@ -24,20 +25,20 @@ type waveHeader struct {
 	next, reserved uintptr
 }
 
-func Record(seconds int) ([]float32, error) {
+func capture(ctx context.Context, emit func([]int16) error) error {
 	kernel := syscall.NewLazyDLL("kernel32.dll")
 	var path [512]uint16
 	n, _, err := kernel.NewProc("GetSystemDirectoryW").Call(uintptr(unsafe.Pointer(&path[0])), uintptr(len(path)))
 	if n == 0 || n >= uintptr(len(path)) {
-		return nil, fmt.Errorf("locating system audio library: %w", err)
+		return fmt.Errorf("locating system audio library: %w", err)
 	}
 	lib := syscall.NewLazyDLL(filepath.Join(syscall.UTF16ToString(path[:n]), "winmm.dll"))
 	if e := lib.Load(); e != nil {
-		return nil, e
+		return e
 	}
 	event, _, err := kernel.NewProc("CreateEventW").Call(0, 0, 0, 0)
 	if event == 0 {
-		return nil, err
+		return err
 	}
 	defer syscall.CloseHandle(syscall.Handle(event))
 	check := func(fn string, code uintptr) error {
@@ -51,12 +52,12 @@ func Record(seconds int) ([]float32, error) {
 	// WAVE_MAPPER selects the default input. CALLBACK_EVENT signals completion.
 	code, _, _ := lib.NewProc("waveInOpen").Call(uintptr(unsafe.Pointer(&device)), 0xffffffff, uintptr(unsafe.Pointer(&format)), event, 0, 0x50000)
 	if e := check("Open", code); e != nil {
-		return nil, e
+		return e
 	}
 	defer lib.NewProc("waveInClose").Call(device)
-	samples := make([]int16, 16000*seconds)
+	samples := make([]int16, 16000)
 	// Queue 100 ms buffers so the detector can stop capture between buffers.
-	headers := make([]waveHeader, seconds*10)
+	headers := make([]waveHeader, 10)
 	prepared := 0
 	defer func() {
 		lib.NewProc("waveInReset").Call(device)
@@ -71,40 +72,46 @@ func Record(seconds int) ([]float32, error) {
 		h.size = 3200
 		code, _, _ = lib.NewProc("waveInPrepareHeader").Call(device, uintptr(unsafe.Pointer(h)), unsafe.Sizeof(*h))
 		if e := check("PrepareHeader", code); e != nil {
-			return nil, e
+			return e
 		}
 		prepared++
 		code, _, _ = lib.NewProc("waveInAddBuffer").Call(device, uintptr(unsafe.Pointer(h)), unsafe.Sizeof(*h))
 		if e := check("AddBuffer", code); e != nil {
-			return nil, e
+			return e
 		}
 	}
 	code, _, _ = lib.NewProc("waveInStart").Call(device)
 	if e := check("Start", code); e != nil {
-		return nil, e
+		return e
 	}
-	announceRecording(seconds)
-	deadline := time.Now().Add(time.Duration(seconds+3) * time.Second)
-	var vad endpoint
-	pcm := make([]int16, 0, len(samples))
-	for i := range headers {
+	for i := 0; ; i = (i + 1) % len(headers) {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		header := &headers[i]
+		deadline := time.Now().Add(3 * time.Second)
 		for header.flags&1 == 0 {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			result, e := syscall.WaitForSingleObject(syscall.Handle(event), 100)
 			if e != nil {
-				return nil, e
+				return e
 			}
 			if result != 0 && result != 258 || time.Now().After(deadline) {
-				return nil, fmt.Errorf("Windows microphone timed out")
+				return fmt.Errorf("Windows microphone timed out")
 			}
 		}
-		if header.recorded > header.size {
-			return nil, fmt.Errorf("invalid Windows recording length")
+		if header.recorded == 0 || header.recorded > header.size || header.recorded%2 != 0 {
+			return fmt.Errorf("invalid Windows recording length")
 		}
-		pcm = append(pcm, samples[1600*i:1600*i+int(header.recorded)/2]...)
-		if vad.feed(pcm) {
-			break
+		if e := emit(samples[1600*i : 1600*i+int(header.recorded)/2]); e != nil {
+			return e
+		}
+		header.recorded = 0
+		code, _, _ = lib.NewProc("waveInAddBuffer").Call(device, uintptr(unsafe.Pointer(header)), unsafe.Sizeof(*header))
+		if e := check("AddBuffer", code); e != nil {
+			return e
 		}
 	}
-	return vad.finish(pcm)
 }

@@ -16,6 +16,20 @@ Setup downloads TinyTranslate, TinyASR and TinyLID models into the user cache. R
 `TER_MODELS` or pass `-models DIR` to use a different directory. You can copy the
 uncompressed model files between platforms. No audio or text is uploaded.
 
+### Model integrity
+
+Setup checks SHA-256 before reusing a cached model or installing a download.
+Rerun `ter -setup` or `ter -setup-asr` to replace a damaged file. A failed
+download leaves the previous file in place. Translation and transcription
+check models on load and never download replacements in the background.
+
+The seven translation packs and two speech models are pinned to the uncompressed
+files tested with this build. A different upstream version will fail verification
+until the pins are updated. TinyLID uses a different trust model. Setup checks
+the first file's structure and records its digest in `tinylid.bin.sha256`.
+Copy that file with the model when moving the cache. The local digest detects
+later changes and cannot authenticate the initial download.
+
 ## Usage
 
 ```sh
@@ -24,6 +38,9 @@ ter "سلام"
 ter -mic
 ter -mic -session
 ter -listen -session
+ter -listen -live -from en
+ter -mic -live -from fa -seconds 90
+ter -audio podcast.wav -from en -to fa
 ter -audio recording.wav
 ter -beam 1 "Hello"
 ter -mic -from fa -seconds 8
@@ -44,7 +61,21 @@ Both use the default microphone. Capture stops after about 800 ms of quiet
 following speech or at the maximum duration (15 seconds by default). Set
 `-seconds 1` through `-seconds 15` to change this limit. The energy-based
 detector can mistake sustained noise for speech or miss a quiet speaker.
-Audio stays in memory. Recognition starts after recording ends.
+For these short clips, recognition starts after recording ends.
+
+### Continuous recording
+
+Use `ter -listen -live` to transcribe or `ter -mic -live` to translate. Stop with
+Ctrl+C or set `-seconds` for a timed recording of up to 86,400 seconds. A limit
+above 15 seconds automatically selects continuous mode. For short, separate
+recordings use `-session` instead.
+
+While speaking, you may see preliminary transcripts prefixed with `…` on
+stderr. They are refreshed roughly once per second when inference keeps up.
+Only completed phrases go to stdout, so `ter -listen -live > notes.txt`
+saves the final text. If a slow computer cannot keep up, previews are skipped
+first. A full phrase queue stops recording with an error. Specifying
+`-from en` or `-from fa` reduces the work per phrase.
 
 Add `-session` to either microphone command to reuse loaded models. Press Enter
 for each recording and type `q` then Enter to quit. Each recording gets a fresh
@@ -57,7 +88,13 @@ the script of the bilingual Persian model's transcript and runs English
 recognition for Latin text. This fallback can be slower and less reliable on
 short or mixed-language speech. Force `-from en` or `-from fa` to skip detection.
 
-Use 16-bit PCM WAV, mono or stereo, 8–96 kHz, 0.2–15 seconds.
+### Long recordings
+
+Use 16-bit PCM WAV, mono or stereo, 8–96 kHz, at least 0.2 seconds.
+Files are read in one-second blocks. Both WAV and continuous microphone
+input split at pauses. During uninterrupted speech, ter chooses a quiet
+boundary around 10–12 seconds. This bounds memory use but can split a word
+or lose context between phrases. Output is one line per recognized phrase.
 Use `-audio -` to read WAV data from stdin. Files are transcribed by default.
 Add `-to en` or `-to fa` to translate into that language.
 
@@ -94,6 +131,18 @@ Run `go build ./cmd/ter` for the current system or `./build.sh` in a POSIX shell
 cross-compile the six release binaries with CGO disabled. Run `go test ./...`
 to test the Go code. Tests that require trained models use local cache files
 when available. No test records microphone input.
+
+To measure warm translation latency and allocations with the cached packs, run
+`go test ./internal/translate -run '^$' -bench BenchmarkTranslate -benchmem`.
+For a microphone-free live pipeline test, set `TER_TEST_WAV` to an English WAV
+with at least one second of speech and run `go test ./internal/cli -run TestLiveWAV -v`.
+
+### GitHub Actions
+
+Pushes and pull requests run tests on Ubuntu, macOS and Windows. The workflow
+also runs Linux race checks and packages six builds with SHA-256 checksums.
+Only a pushed tag beginning with `v` triggers publication of a GitHub release.
+The hosted tests skip trained-model checks when the model cache is absent.
 
 The Go inference code targets the model formats from
 [TinyTranslate](https://github.com/dkaraush/tinytranslate) and

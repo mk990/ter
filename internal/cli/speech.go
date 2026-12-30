@@ -21,7 +21,7 @@ func (e *speechSession) recognizer(lang string) (*asr.Recognizer, error) {
 	if m := e.speech[lang]; m != nil {
 		return m, nil
 	}
-	b, err := os.ReadFile(filepath.Join(e.dir, models.SpeechFiles[lang]))
+	b, err := models.Read(filepath.Join(e.dir, models.SpeechFiles[lang]))
 	if err != nil {
 		return nil, fmt.Errorf("%w (run ter -setup-asr)", err)
 	}
@@ -37,7 +37,7 @@ func (e *speechSession) loadDetector() error {
 	if e.checkedLID {
 		return nil
 	}
-	b, err := os.ReadFile(filepath.Join(e.dir, "tinylid.bin"))
+	b, err := models.Read(filepath.Join(e.dir, "tinylid.bin"))
 	if os.IsNotExist(err) {
 		fmt.Fprintln(os.Stderr, "ter: TinyLID unavailable, detecting language from the bilingual transcript. Run ter -setup-asr to install TinyLID.")
 	} else if err != nil {

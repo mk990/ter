@@ -1,6 +1,8 @@
 package audio
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -83,4 +85,60 @@ func (v *endpoint) finish(pcm []int16) ([]float32, error) {
 		end = v.offset - (v.quiet-10)*320
 	}
 	return normalizeMic(pcm[v.start:end])
+}
+
+// The device backend owns the PCM buffers. Consume each block before returning.
+type captureFunc func(context.Context, func([]int16) error) error
+
+var stopCapture = errors.New("recording complete")
+
+func Record(seconds int) ([]float32, error) { return recordClip(seconds, capture) }
+func recordClip(seconds int, source captureFunc) ([]float32, error) {
+	var vad endpoint
+	pcm := make([]int16, 0, sampleRate*seconds)
+	announceRecording(seconds)
+	err := source(context.Background(), func(block []int16) error {
+		left := sampleRate*seconds - len(pcm)
+		if len(block) > left {
+			block = block[:left]
+		}
+		pcm = append(pcm, block...)
+		if vad.feed(pcm) || len(pcm) >= sampleRate*seconds {
+			return stopCapture
+		}
+		return nil
+	})
+	if err != nil && err != stopCapture {
+		return nil, err
+	}
+	return vad.finish(pcm)
+}
+
+// StreamMic stops at the requested limit or when the caller cancels.
+func StreamMic(ctx context.Context, seconds int, emit func([]float32) error) error {
+	remaining := seconds * sampleRate
+	fmt.Fprintln(os.Stderr, "Recording… Press Ctrl+C to finish.")
+	err := capture(ctx, func(block []int16) error {
+		if seconds > 0 && len(block) > remaining {
+			block = block[:remaining]
+		}
+		x := make([]float32, len(block))
+		for i, v := range block {
+			x[i] = float32(v) / 32768
+		}
+		if e := emit(x); e != nil {
+			return e
+		}
+		if seconds > 0 {
+			remaining -= len(block)
+			if remaining == 0 {
+				return stopCapture
+			}
+		}
+		return nil
+	})
+	if err == stopCapture || err == context.Canceled {
+		return nil
+	}
+	return err
 }

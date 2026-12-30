@@ -12,7 +12,7 @@ func Dot(a, b Vector) float32 {
 	// Independent accumulators avoid a dependency chain on long rows.
 	var u, v, w, z float32
 	b = b[:len(a)]
-	for len(a) >= 4 {
+	for len(a) >= 4 && len(b) >= 4 {
 		u += a[0] * b[0]
 		v += a[1] * b[1]
 		w += a[2] * b[2]

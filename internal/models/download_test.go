@@ -20,6 +20,12 @@ func TestModelDownloads(t *testing.T) {
 	old := http.DefaultTransport
 	t.Cleanup(func() { http.DefaultTransport = old })
 	payload := bytes.Repeat([]byte("sample"), 512)
+	oldPins := pinned
+	t.Cleanup(func() { pinned = oldPins })
+	pinned = map[string]string{}
+	for _, name := range []string{"core.ttpack", "fa.tzf", "tinylid.bin", "en.ttpack", "fa.ttpack", "en-ru-uk.tzf"} {
+		pinned[name] = checksum(payload)
+	}
 	var packed bytes.Buffer
 	gz := gzip.NewWriter(&packed)
 	if _, err := gz.Write(payload); err != nil {
@@ -73,6 +79,29 @@ func TestModelDownloads(t *testing.T) {
 		if err := Fetch(dir, name); err == nil {
 			t.Fatalf("accepted invalid %s", name)
 		}
+	}
+	path := filepath.Join(dir, "fa.tzf")
+	if err := os.WriteFile(path, []byte("damaged"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Read(path); err == nil {
+		t.Fatal("corruption accepted")
+	}
+	if err := Fetch(dir, "fa.tzf"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Read(path); err != nil {
+		t.Fatal(err)
+	}
+	payload[10] ^= 1
+	if err := os.WriteFile(path, []byte("previous"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Fetch(dir, "fa.tzf"); err == nil {
+		t.Fatal("wrong digest accepted")
+	}
+	if b, _ := os.ReadFile(path); string(b) != "previous" {
+		t.Fatal("failed repair destroyed existing file")
 	}
 	files, err := os.ReadDir(dir)
 	if err != nil || len(files) != 3 {
