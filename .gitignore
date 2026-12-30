@@ -1,0 +1,22 @@
+# Go builds and release artifacts
+/ter
+/ter.exe
+/dist/
+*.test
+*.test.exe
+
+# Coverage and profiling
+/coverage.out
+/coverage.html
+*.prof
+
+# Downloaded model files
+*.ttpack
+*.ttpack.gz
+*.tzf
+*.tzf.gz
+tinylid.bin
+tinylid.bin.gz
+
+# macOS metadata
+.DS_Store
