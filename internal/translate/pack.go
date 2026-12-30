@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"math"
 	"strings"
-	"ter/internal/models"
 	"unicode/utf8"
 
-	"ter/internal/tensor"
+	"github.com/mk990/ter/internal/models"
+	"github.com/mk990/ter/internal/tensor"
 )
 
 type weights map[string]tensor.Vector

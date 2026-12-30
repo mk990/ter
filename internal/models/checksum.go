@@ -6,7 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"ter/internal/language"
+
+	"github.com/mk990/ter/internal/language"
 )
 
 // SHA-256 of the uncompressed model versions tested with this release.

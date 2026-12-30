@@ -1,4 +1,4 @@
-module ter
+module github.com/mk990/ter
 
 go 1.18
 

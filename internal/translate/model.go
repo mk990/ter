@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"ter/internal/tensor"
+	"github.com/mk990/ter/internal/tensor"
 )
 
 type model struct {

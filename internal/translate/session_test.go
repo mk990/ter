@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"ter/internal/language"
+	"github.com/mk990/ter/internal/language"
 )
 
 func TestSessionCache(t *testing.T) {

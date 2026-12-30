@@ -5,9 +5,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"ter/internal/asr"
-	"ter/internal/language"
-	"ter/internal/models"
+	"github.com/mk990/ter/internal/asr"
+	"github.com/mk990/ter/internal/language"
+	"github.com/mk990/ter/internal/models"
 )
 
 type speechSession struct {

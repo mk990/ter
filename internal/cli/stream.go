@@ -7,10 +7,10 @@ import (
 	"os/signal"
 	"strings"
 
-	"ter/internal/audio"
-	"ter/internal/language"
-	"ter/internal/terminal"
-	"ter/internal/translate"
+	"github.com/mk990/ter/internal/audio"
+	"github.com/mk990/ter/internal/language"
+	"github.com/mk990/ter/internal/terminal"
+	"github.com/mk990/ter/internal/translate"
 )
 
 type speechOutput struct {

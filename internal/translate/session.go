@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"ter/internal/language"
+	"github.com/mk990/ter/internal/language"
 )
 
 // Session shares the core weights between lazily loaded language directions.

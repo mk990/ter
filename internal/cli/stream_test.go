@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"ter/internal/asr"
-	"ter/internal/audio"
+	"github.com/mk990/ter/internal/asr"
+	"github.com/mk990/ter/internal/audio"
 )
 
 func TestLivePreviewBeforeEnd(t *testing.T) {

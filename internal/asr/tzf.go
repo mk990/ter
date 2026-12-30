@@ -7,7 +7,7 @@ import (
 	"os"
 	"strconv"
 
-	"ter/internal/tensor"
+	"github.com/mk990/ter/internal/tensor"
 )
 
 type Recognizer struct {

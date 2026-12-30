@@ -5,7 +5,7 @@ import (
 	"encoding/binary"
 	"testing"
 
-	"ter/internal/tensor"
+	"github.com/mk990/ter/internal/tensor"
 )
 
 func TestLanguageFallback(t *testing.T) {

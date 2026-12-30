@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"ter/internal/audio"
-	"ter/internal/models"
-	"ter/internal/tensor"
+	"github.com/mk990/ter/internal/audio"
+	"github.com/mk990/ter/internal/models"
+	"github.com/mk990/ter/internal/tensor"
 )
 
 func TestSpeechFeatures(t *testing.T) {

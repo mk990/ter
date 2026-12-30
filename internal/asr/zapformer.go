@@ -5,7 +5,7 @@ import (
 	"math/cmplx"
 	"strconv"
 
-	"ter/internal/tensor"
+	"github.com/mk990/ter/internal/tensor"
 )
 
 func swash(x tensor.Vector, _ bool) {

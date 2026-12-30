@@ -6,7 +6,7 @@ import (
 	"math"
 	"strings"
 
-	"ter/internal/tensor"
+	"github.com/mk990/ter/internal/tensor"
 )
 
 // TinyLID v1 uses row-major dense or group-quantized 4-bit matrices.

@@ -3,7 +3,7 @@ package asr
 import (
 	"strings"
 
-	"ter/internal/tensor"
+	"github.com/mk990/ter/internal/tensor"
 )
 
 // Update the optional recurrent predictor once per emitted token (including initial blank).

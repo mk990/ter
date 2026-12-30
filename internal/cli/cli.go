@@ -10,12 +10,12 @@ import (
 	"path/filepath"
 	"strings"
 
-	"ter/internal/asr"
-	"ter/internal/audio"
-	"ter/internal/language"
-	"ter/internal/models"
-	"ter/internal/terminal"
-	"ter/internal/translate"
+	"github.com/mk990/ter/internal/asr"
+	"github.com/mk990/ter/internal/audio"
+	"github.com/mk990/ter/internal/language"
+	"github.com/mk990/ter/internal/models"
+	"github.com/mk990/ter/internal/terminal"
+	"github.com/mk990/ter/internal/translate"
 )
 
 func run() error {

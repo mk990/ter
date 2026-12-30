@@ -4,7 +4,7 @@ import (
 	"math"
 	"math/cmplx"
 
-	"ter/internal/tensor"
+	"github.com/mk990/ter/internal/tensor"
 )
 
 // 25 ms reflected frames, 10 ms hop, Povey window and 80 log-mel bins.

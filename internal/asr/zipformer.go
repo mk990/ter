@@ -4,7 +4,7 @@ import (
 	"math"
 	"strconv"
 
-	"ter/internal/tensor"
+	"github.com/mk990/ter/internal/tensor"
 )
 
 func swoosh(x tensor.Vector, left bool) {
